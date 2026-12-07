@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build:
     name: iPhone arm64 and App Groups verification
+    if: ${{ github.event.repository.private == false }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
