@@ -1,0 +1,66 @@
+name: Build iPhone IPA for local re-signing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-iphone.yml'
+      - 'scripts/build_iphone.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: iPhone arm64 and App Groups verification
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Check out build recipe
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          path: recipe
+
+      - name: Check out the reviewed upstream source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: melvinsh/worse_finder
+          ref: ebcae9e92d82c788392b4442bfb36d07c2c7bbb3
+          persist-credentials: false
+          path: upstream
+
+      - name: Compile, embed entitlements, package, and verify the final IPA
+        run: python3 recipe/scripts/build_iphone.py --source upstream --output dist
+
+      - name: Upload verified IPA, corresponding source, and evidence
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: worse-finder-iphone-resign-${{ github.run_number }}
+          path: |
+            dist/*.ipa
+            dist/*-source-*.zip
+            dist/verification.json
+            dist/SHA256SUMS.txt
+            dist/embedded-entitlements.plist
+            dist/LICENSE
+            dist/INSTALL-NOTE.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: worse-finder-build-diagnostics-${{ github.run_number }}
+          path: |
+            dist/build.log
+            dist/verification.json
+          if-no-files-found: warn
+          retention-days: 7
